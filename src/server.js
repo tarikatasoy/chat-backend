@@ -1,61 +1,25 @@
 // chat-backend/src/server.js
-import cors from "cors";
-import express from "express";
-import dotenv from "dotenv";
-import http from "http";
 import db from "../models/index.js";
-import initIO from "./socket/index.js";
+import { createServer } from "./app.js";
+import { assertEnv, env } from "./config/env.js";
 
-dotenv.config();
+assertEnv();
 
-const app = express();
-const server = http.createServer(app);
-
-// 5) DB + Socket
 await db.sequelize.authenticate();
-await db.sequelize.sync({ alter: true });
-const io = initIO(server, db); // io tarafında da cors ayarla!
+// Eksik tablo ve indeksleri oluşturur, var olan tabloları değiştirmez.
+// alter:true her açılışta mükerrer UNIQUE kısıtı eklediği için yalnızca bilerek açılmalı.
+await db.sequelize.sync({ alter: env.dbSyncAlter });
 
+const { server, io } = createServer();
+server.listen(env.port, () => console.log(`🚀 HTTP+WS ready on :${env.port}`));
 
-// 1) CORS EN ÜSTE ve tek config ile
-const corsOptions = {
-  origin: true, // gelen Origin neyse aynen geri yaz (dev için en kolayı)
-  credentials: false,
-  methods: ["GET","POST","PUT","PATCH","DELETE","OPTIONS"],
-  allowedHeaders: ["Content-Type","Authorization"]
-};
-app.use(cors(corsOptions));
-
-// 2) Diğer middlewares
-app.use(express.json());
-
-// io'yu request'e ekle
-app.use((req, res, next) => {
-  req.io = io;
-  next();
-});
-
-
-// 3) Routes
-import authRoutes from "./routes/auth.js";
-import friendRoutes from "./routes/friends.js";
-// import dmRoutes from "./routes/dm.js"; // DEĞİŞTİ
-import conversationRoutes from "./routes/conversations.js";
-
-
-app.use("/api/auth", authRoutes);
-app.use("/api/friends", friendRoutes);
-// app.use("/api/dm", dmRoutes); // DEĞİŞTİ
-app.use("/api/conversations", conversationRoutes);
-
-
-// 4) Global error handler (header'lar yine yazılsın diye)
-app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(500).json({ error: err.message });
-});
-
-
-server.listen(process.env.PORT || 4000, () =>
-  console.log("🚀 HTTP+WS ready")
-);
+let closing = false;
+async function shutdown() {
+  if (closing) return;
+  closing = true;
+  await io.close(); // HTTP sunucusunu da kapatır
+  await db.sequelize.close();
+  process.exit(0);
+}
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

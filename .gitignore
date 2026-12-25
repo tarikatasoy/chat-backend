@@ -20,6 +20,8 @@ node_modules/
 # Bu dosya veritabanı şifreleri gibi hassas bilgiler içerir ve
 # KESİNLİKLE versiyon kontrolüne eklenmemelidir.
 .env
+.env.*
+!.env.example
 
 # Build çıktıları (Eğer projenizde build adımı varsa)
 dist/

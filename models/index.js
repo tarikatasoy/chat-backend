@@ -3,7 +3,6 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { Sequelize } from "sequelize";
-import process from "process";
 
 // --------------------------------------------------
 // __dirname / __filename emülasyonu
@@ -12,16 +11,14 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname  = path.dirname(__filename);
 
 // --------------------------------------------------
-// Config – dilersen .env üzerinden JS dosyası kullan
+// Bağlantı ayarları .env üzerinden gelir
 // --------------------------------------------------
-import configObj from "../config/config.js";   // ← az sonra anlatılıyor
-const env      = process.env.NODE_ENV || "development";
-const config   = configObj[env];
+import config from "../config/config.js";
 
-const db       = {};
-const sequelize = config.use_env_variable
-  ? new Sequelize(process.env[config.use_env_variable], config)
-  : new Sequelize(config.database, config.username, config.password, config);
+const db = {};
+const sequelize = config.url
+  ? new Sequelize(config.url, { dialect: "postgres", logging: config.options.logging })
+  : new Sequelize(config.database, config.username, config.password, config.options);
 
 // --------------------------------------------------
 // Modelleri dinamik yükle (ESM import)
@@ -49,5 +46,5 @@ for (const modelName of Object.keys(db)) {
 db.sequelize = sequelize;
 db.Sequelize = Sequelize;
 
-export default db;                   // server.js -> import db from ...
-export { sequelize, Sequelize };     // opsiyonel named export
+export default db;
+export { sequelize, Sequelize };
