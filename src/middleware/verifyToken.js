@@ -1,12 +1,13 @@
-import jwt from "jsonwebtoken";
-export default function verifyToken(req, res, next) {
-  const header = req.headers["authorization"];
-  if (!header) return res.status(401).json({ error: "No token" });
+import { readToken } from "../utils/token.js";
 
-  const token = header.split(" ")[1];
-  jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
-    if (err) return res.status(403).json({ error: "Invalid token" });
-    req.userId = decoded.userId;
-    next();
-  });
+export default function verifyToken(req, res, next) {
+  const [scheme, token] = (req.headers.authorization || "").split(" ");
+  if (scheme !== "Bearer" || !token) return res.status(401).json({ error: "No token" });
+
+  try {
+    req.userId = readToken(token);
+  } catch {
+    return res.status(401).json({ error: "Invalid token" });
+  }
+  next();
 }

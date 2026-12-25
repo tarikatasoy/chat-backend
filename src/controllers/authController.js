@@ -1,45 +1,50 @@
 // chat-backend/src/controllers/authController.js
 import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
+import { UniqueConstraintError } from "sequelize";
 import db from "../../models/index.js";
+import { HttpError } from "../utils/httpError.js";
+import { signToken } from "../utils/token.js";
+import { parseRegister } from "../utils/validate.js";
 
 const { User } = db;
 
-export async function register(req, res) {
-  const { email, username, password } = req.body;
-  try {
-    const hash = await bcrypt.hash(password, 10);
-    const user = await User.create({ email, username, password: hash });
-    
-    // Kayıt sonrası direkt login yapalım ve token döndürelim
-    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET, { expiresIn: "7d" });
-    res.status(201).json({ 
-        token, 
-        user: { id: user.id, email, username } 
-    });
+const publicUser = ({ id, username, email }) => ({ id, username, email });
 
+// Kayıtlı olmayan email'de de bcrypt çalıştırılır ki yanıt süresi hesabın varlığını ele vermesin
+const dummyHash = bcrypt.hash("no-such-user", 10);
+
+export async function register(req, res) {
+  const { email, username, password } = parseRegister(req.body);
+  const hash = await bcrypt.hash(password, 10);
+
+  let user;
+  try {
+    user = await User.create({ email, username, password: hash });
   } catch (e) {
-    res.status(400).json({ error: "User exists or invalid data" });
+    if (e instanceof UniqueConstraintError) throw new HttpError(409, "email or username already in use");
+    throw e;
   }
+
+  // Kayıt sonrası direkt login: token döndür
+  res.status(201).json({ token: signToken(user.id), user: publicUser(user) });
 }
 
 export async function login(req, res) {
-  const { email, password } = req.body;
-  const user = await User.findOne({ where: { email } });
-  if (!user) return res.status(401).json({ error: "Invalid credentials" });
+  const { email, password } = req.body ?? {};
+  if (typeof email !== "string" || typeof password !== "string") {
+    throw new HttpError(400, "email and password are required");
+  }
 
-  const ok = await bcrypt.compare(password, user.password);
-  if (!ok) return res.status(401).json({ error: "Invalid credentials" });
+  const user = await User.findOne({ where: { email: email.trim() } });
+  const ok = await bcrypt.compare(password, user?.password ?? (await dummyHash));
+  if (!user || !ok) throw new HttpError(401, "Invalid credentials");
 
-  const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET, { expiresIn: "7d" });
-  
-  // Frontend'in beklediği 'user' objesini ekliyoruz
-  res.json({ 
-      token, 
-      user: {
-          id: user.id,
-          username: user.username,
-          email: user.email
-      }
-  });
+  res.json({ token: signToken(user.id), user: publicUser(user) });
+}
+
+// Sayfa yenilendiğinde istemcinin oturumu geri yükleyebilmesi için
+export async function me(req, res) {
+  const user = await User.findByPk(req.userId);
+  if (!user) throw new HttpError(401, "Invalid token");
+  res.json({ user: publicUser(user) });
 }

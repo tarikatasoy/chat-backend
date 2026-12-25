@@ -1,4 +1,4 @@
-// models/DirectConversation.js
+// models/directConversation.js
 export default (sequelize, DataTypes) => {
   const DirectConversation = sequelize.define(
     "DirectConversation",

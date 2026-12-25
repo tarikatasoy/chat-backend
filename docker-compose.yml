@@ -1,4 +1,3 @@
-version: "3.9"
 services:
   db:
     image: postgres:16
@@ -8,7 +7,7 @@ services:
       POSTGRES_PASSWORD: chatpass
       POSTGRES_DB: chatdb
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - dbdata:/var/lib/postgresql/data
 volumes:
